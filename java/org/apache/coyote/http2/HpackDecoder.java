@@ -17,6 +17,7 @@
 package org.apache.coyote.http2;
 
 import java.nio.ByteBuffer;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.juli.logging.Log;
 import org.apache.juli.logging.LogFactory;
@@ -36,6 +37,10 @@ public class HpackDecoder {
      * The object that receives the headers that are emitted from this decoder
      */
     private HeaderEmitter headerEmitter;
+    /**
+     * The lock used to avoid a race between replacing the stream and emitting a header.
+     */
+    private final ReentrantLock streamEmitterLock = new ReentrantLock();
 
     /**
      * The header table
@@ -442,8 +447,18 @@ public class HpackDecoder {
             if (log.isDebugEnabled()) {
                 log.debug(sm.getString("hpackdecoder.emitHeader", name, value));
             }
-            headerEmitter.emitHeader(name, value);
+            streamEmitterLock.lock();
+            try {
+                headerEmitter.emitHeader(name, value);
+            } finally {
+                streamEmitterLock.unlock();
+            }
         }
+    }
+
+
+    ReentrantLock getStreamEmitterLock() {
+        return streamEmitterLock;
     }
 
 
